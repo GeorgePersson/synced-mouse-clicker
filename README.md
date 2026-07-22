@@ -65,8 +65,8 @@ Use this if you want to run the clicker from a Logitech mouse profile.
 5. Copy the whole file into the Logitech scripting editor.
 6. Save the profile/script.
 7. After saving, the Logitech log should show the script version, for example
-   `Script version g305-countdown-v5`. If you still see old text like
-   `Hold button 5 to stop`, `g305-stop-poll-v2`, `g305-stop-toggle-v3`, or `g305-no-calibration-wait-v4`, G HUB is still running an older pasted copy.
+   `Script version g305-offset-calibrated-v6`. If you still see old text like
+   `Hold button 5 to stop`, `g305-stop-poll-v2`, `g305-stop-toggle-v3`, `g305-no-calibration-wait-v4`, or `g305-countdown-v5`, G HUB is still running an older pasted copy.
 
 Note: Logitech Lua scripts normally run from G HUB/LGS on the PC while that
 profile is active. They are usually not saved as standalone Lua inside the
@@ -85,14 +85,31 @@ For each synchronized run:
    ```
 
 4. Replace it with the shared timestamp.
-5. Save the Logitech script/profile.
-6. Put the mouse over the target.
-7. Press the configured **START_BUTTON** mouse button to start.
-8. Wait for the countdown to finish. If it says `first click in about 27.00 seconds`,
+5. Keep this line at `6000` unless both players agree to a different repeat rate:
+
+   ```lua
+   local INTERVAL_MS = 6000
+   ```
+
+   Do **not** use `5750` to make one person early. That changes every repeat and
+   creates drift. Use `LOCAL_OFFSET_MS` instead:
+
+   ```lua
+   local LOCAL_OFFSET_MS = -250 -- you click 0.25 seconds earlier
+   local LOCAL_OFFSET_MS = -500 -- you click 0.5 seconds earlier
+   local LOCAL_OFFSET_MS = 0    -- no offset
+   ```
+
+   Negative numbers click earlier. Positive numbers click later. Your friend can
+   usually leave `LOCAL_OFFSET_MS = 0`.
+6. Save the Logitech script/profile.
+7. Put the mouse over the target.
+8. Press the configured **START_BUTTON** mouse button to start.
+9. Wait for the countdown to finish. If it says `first click in about 27.00 seconds`,
    do not press the start button again during those 27 seconds — pressing it again
    cancels/stops the waiting run.
-9. To stop, **hold either G305 side button for a moment**. The script polls the
-   physical side buttons while it is waiting for the next click.
+10. To stop, **hold either G305 side button for a moment**. The script polls the
+    physical side buttons while it is waiting for the next click.
 
 Default Logitech G305 side buttons:
 
@@ -148,6 +165,20 @@ clicker/G HUB to be run as Administrator, or it may not accept normal automated
 Windows mouse input.
 
 ## Timing note
+
+Keep `INTERVAL_MS = 6000` on both computers if the repeat should be every 6
+seconds. If one computer needs to click slightly earlier/later than the other,
+change only `LOCAL_OFFSET_MS` on that computer:
+
+```lua
+local LOCAL_OFFSET_MS = -250 -- 0.25 seconds earlier
+local LOCAL_OFFSET_MS = -500 -- 0.5 seconds earlier
+local LOCAL_OFFSET_MS = 0    -- no offset
+```
+
+Changing the interval to `5750` is not the same as a 0.25 second offset. It makes
+each repeat 250 ms shorter, so after 4 repeats that computer is already 1 full
+second ahead.
 
 The clicks should be close when both Windows clocks are synchronized, but exact
 mathematical simultaneity cannot be guaranteed because each computer processes

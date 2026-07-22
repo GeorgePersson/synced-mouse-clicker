@@ -19,13 +19,14 @@
 
 -- ===== USER SETTINGS =====
 local START_UTC = "2026-07-22T10:30:00Z" -- edit this for each synchronized run
-local INTERVAL_MS = 6000                    -- 6 seconds
+local INTERVAL_MS = 6000                    -- keep this 6000; do not use it for offset
+local LOCAL_OFFSET_MS = -250                -- negative=click earlier; use -250 or -500 if you need to lead
 local CLICK_COUNT = 0                       -- 0 = unlimited
 local CLICK_BUTTON = 1                      -- 1=left, 2=middle, 3=right
 local CLICK_HOLD_MS = 25                    -- button down time per click
 local START_BUTTON = 4                      -- G305 rear/back side button: start
 local STOP_BUTTON = 5                       -- G305 front/forward side button: stop/cancel
-local CALIBRATION_TIMEOUT_MS = 0            -- v4 reads UTC once; no boundary wait
+local CALIBRATION_TIMEOUT_MS = 1200         -- wait briefly for UTC second boundary for better sync
 local STOP_COOLDOWN_MS = 2000              -- ignore accidental restart presses after stopping
 local COUNTDOWN_LOG_MS = 5000              -- log while waiting so it doesn't look frozen
 -- =========================
@@ -35,7 +36,7 @@ local start_button_can_stop = false
 local poll_stop_logged = false
 local event_stop_requested = false
 local ignore_start_until_ms = 0
-local SCRIPT_VERSION = "g305-countdown-v5"
+local SCRIPT_VERSION = "g305-offset-calibrated-v6"
 
 local function log(fmt, ...)
     OutputLogMessage("[synced-clicker] " .. string.format(fmt, ...) .. "\n")
@@ -144,15 +145,32 @@ local function request_stop(source)
 end
 
 local function calibrate_utc_boundary()
-    -- v4 avoids the old second-boundary calibration loop because G HUB could get
-    -- stuck there on some machines/profiles. We read UTC once and pair it with
-    -- GetRunningTime(); that is a little less precise inside the current second,
-    -- but it is much more reliable.
-    local epoch, err = current_utc_epoch_second()
-    if not epoch then
+    -- For sub-second sync, wait briefly for the UTC second shown by GetDate() to
+    -- tick over, then pair that exact second with GetRunningTime(). This avoids
+    -- the 0-999 ms uncertainty from simply reading UTC once. If it cannot see a
+    -- boundary quickly, it falls back instead of hanging.
+    local start_epoch, err = current_utc_epoch_second()
+    if not start_epoch then
         return nil, err
     end
-    return epoch, GetRunningTime()
+
+    local deadline = GetRunningTime() + CALIBRATION_TIMEOUT_MS
+    while GetRunningTime() < deadline do
+        Sleep(5)
+        if stop_requested() then
+            return nil, "cancelled during UTC calibration"
+        end
+
+        local epoch = current_utc_epoch_second()
+        if epoch and epoch ~= start_epoch then
+            local runtime_ms = GetRunningTime()
+            log("UTC boundary calibrated after %d ms.", runtime_ms - (deadline - CALIBRATION_TIMEOUT_MS))
+            return epoch, runtime_ms
+        end
+    end
+
+    log("UTC boundary not seen within %d ms; using one-shot UTC read fallback.", CALIBRATION_TIMEOUT_MS)
+    return start_epoch, GetRunningTime()
 end
 
 local function wait_until_runtime_ms(target_ms)
@@ -212,7 +230,7 @@ local function run_schedule()
         return
     end
 
-    log("Reading Windows UTC clock...")
+    log("Syncing to Windows UTC clock...")
     local now_epoch, now_runtime_ms = calibrate_utc_boundary()
     if not now_epoch then
         log("ERROR: %s", now_runtime_ms)
@@ -233,8 +251,9 @@ local function run_schedule()
         return
     end
 
-    local first_click_runtime_ms = now_runtime_ms + seconds_until_start * 1000
-    log("Armed. Shared start=%s, first click in about %.2f seconds.", START_UTC, seconds_until_start)
+    local first_click_runtime_ms = now_runtime_ms + seconds_until_start * 1000 + LOCAL_OFFSET_MS
+    local adjusted_delay_ms = first_click_runtime_ms - GetRunningTime()
+    log("Armed. Shared start=%s, local offset=%d ms, first click in about %.2f seconds.", START_UTC, LOCAL_OFFSET_MS, adjusted_delay_ms / 1000)
     log("Do not press start button %d again while waiting unless you want to cancel/stop.", START_BUTTON)
     log("Interval=%d ms, click button=%d, count=%d. Hold side button %d or %d to stop.", INTERVAL_MS, CLICK_BUTTON, CLICK_COUNT, STOP_BUTTON, START_BUTTON)
 
