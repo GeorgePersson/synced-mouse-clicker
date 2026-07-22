@@ -65,8 +65,8 @@ Use this if you want to run the clicker from a Logitech mouse profile.
 5. Copy the whole file into the Logitech scripting editor.
 6. Save the profile/script.
 7. After saving, the Logitech log should show the script version, for example
-   `Script version g305-no-calibration-wait-v4`. If you still see old text like
-   `Hold button 5 to stop`, `g305-stop-poll-v2`, or `g305-stop-toggle-v3`, G HUB is still running an older pasted copy.
+   `Script version g305-countdown-v5`. If you still see old text like
+   `Hold button 5 to stop`, `g305-stop-poll-v2`, `g305-stop-toggle-v3`, or `g305-no-calibration-wait-v4`, G HUB is still running an older pasted copy.
 
 Note: Logitech Lua scripts normally run from G HUB/LGS on the PC while that
 profile is active. They are usually not saved as standalone Lua inside the
@@ -88,7 +88,10 @@ For each synchronized run:
 5. Save the Logitech script/profile.
 6. Put the mouse over the target.
 7. Press the configured **START_BUTTON** mouse button to start.
-8. To stop, **hold either G305 side button for a moment**. The script polls the
+8. Wait for the countdown to finish. If it says `first click in about 27.00 seconds`,
+   do not press the start button again during those 27 seconds — pressing it again
+   cancels/stops the waiting run.
+9. To stop, **hold either G305 side button for a moment**. The script polls the
    physical side buttons while it is waiting for the next click.
 
 Default Logitech G305 side buttons:

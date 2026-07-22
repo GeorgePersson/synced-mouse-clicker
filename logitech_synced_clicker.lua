@@ -27,6 +27,7 @@ local START_BUTTON = 4                      -- G305 rear/back side button: start
 local STOP_BUTTON = 5                       -- G305 front/forward side button: stop/cancel
 local CALIBRATION_TIMEOUT_MS = 0            -- v4 reads UTC once; no boundary wait
 local STOP_COOLDOWN_MS = 2000              -- ignore accidental restart presses after stopping
+local COUNTDOWN_LOG_MS = 5000              -- log while waiting so it doesn't look frozen
 -- =========================
 
 local running = false
@@ -34,7 +35,7 @@ local start_button_can_stop = false
 local poll_stop_logged = false
 local event_stop_requested = false
 local ignore_start_until_ms = 0
-local SCRIPT_VERSION = "g305-no-calibration-wait-v4"
+local SCRIPT_VERSION = "g305-countdown-v5"
 
 local function log(fmt, ...)
     OutputLogMessage("[synced-clicker] " .. string.format(fmt, ...) .. "\n")
@@ -155,16 +156,30 @@ local function calibrate_utc_boundary()
 end
 
 local function wait_until_runtime_ms(target_ms)
+    local next_countdown_log_ms = GetRunningTime()
+
     while running do
         if stop_requested() then
             running = false
             return false
         end
 
-        local remaining = target_ms - GetRunningTime()
+        local now_ms = GetRunningTime()
+        local remaining = target_ms - now_ms
         if remaining <= 0 then
             return true
-        elseif remaining > 25 then
+        end
+
+        if now_ms >= next_countdown_log_ms then
+            log(
+                "Waiting %.1f seconds until next click. Press start button %d again only if you want to stop.",
+                remaining / 1000,
+                START_BUTTON
+            )
+            next_countdown_log_ms = now_ms + COUNTDOWN_LOG_MS
+        end
+
+        if remaining > 25 then
             Sleep(10)
         elseif remaining > 10 then
             Sleep(3)
@@ -220,6 +235,7 @@ local function run_schedule()
 
     local first_click_runtime_ms = now_runtime_ms + seconds_until_start * 1000
     log("Armed. Shared start=%s, first click in about %.2f seconds.", START_UTC, seconds_until_start)
+    log("Do not press start button %d again while waiting unless you want to cancel/stop.", START_BUTTON)
     log("Interval=%d ms, click button=%d, count=%d. Hold side button %d or %d to stop.", INTERVAL_MS, CLICK_BUTTON, CLICK_COUNT, STOP_BUTTON, START_BUTTON)
 
     local click_number = 0
@@ -241,7 +257,7 @@ local function run_schedule()
 end
 
 function OnEvent(event, arg)
-    if event == "MOUSE_BUTTON_PRESSED" then
+    if event == "MOUSE_BUTTON_PRESSED" and arg ~= CLICK_BUTTON then
         log("Mouse button pressed: %d", arg)
     end
 
