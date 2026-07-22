@@ -65,8 +65,8 @@ Use this if you want to run the clicker from a Logitech mouse profile.
 5. Copy the whole file into the Logitech scripting editor.
 6. Save the profile/script.
 7. After saving, the Logitech log should show the script version, for example
-   `Script version g305-stop-poll-v2`. If you still see old text like
-   `Hold button 5 to stop`, G HUB is still running an older pasted copy.
+   `Script version g305-stop-toggle-v3`. If you still see old text like
+   `Hold button 5 to stop` or `g305-stop-poll-v2`, G HUB is still running an older pasted copy.
 
 Note: Logitech Lua scripts normally run from G HUB/LGS on the PC while that
 profile is active. They are usually not saved as standalone Lua inside the

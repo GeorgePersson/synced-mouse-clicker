@@ -26,12 +26,15 @@ local CLICK_HOLD_MS = 25                    -- button down time per click
 local START_BUTTON = 4                      -- G305 rear/back side button: start
 local STOP_BUTTON = 5                       -- G305 front/forward side button: stop/cancel
 local CALIBRATION_TIMEOUT_MS = 1500         -- waits for next UTC second boundary
+local STOP_COOLDOWN_MS = 2000              -- ignore accidental restart presses after stopping
 -- =========================
 
 local running = false
 local start_button_can_stop = false
 local poll_stop_logged = false
-local SCRIPT_VERSION = "g305-stop-poll-v2"
+local event_stop_requested = false
+local ignore_start_until_ms = 0
+local SCRIPT_VERSION = "g305-stop-toggle-v3"
 
 local function log(fmt, ...)
     OutputLogMessage("[synced-clicker] " .. string.format(fmt, ...) .. "\n")
@@ -89,6 +92,14 @@ local function current_utc_epoch_second()
 end
 
 local function stop_requested()
+    if event_stop_requested then
+        if not poll_stop_logged then
+            log("Stop acknowledged from button event.")
+            poll_stop_logged = true
+        end
+        return true
+    end
+
     local stop_button_down = IsMouseButtonPressed(STOP_BUTTON)
     local start_button_down = start_button_can_stop and IsMouseButtonPressed(START_BUTTON)
 
@@ -117,6 +128,18 @@ local function wait_for_start_button_release()
         Sleep(10)
     end
     start_button_can_stop = true
+end
+
+local function request_stop(source)
+    event_stop_requested = true
+    running = false
+    start_button_can_stop = false
+    ignore_start_until_ms = GetRunningTime() + STOP_COOLDOWN_MS
+    log(
+        "Stop requested by %s. Ignoring new start presses for %.1f seconds.",
+        source,
+        STOP_COOLDOWN_MS / 1000
+    )
 end
 
 local function calibrate_utc_boundary()
@@ -173,6 +196,7 @@ end
 local function run_schedule()
     start_button_can_stop = false
     poll_stop_logged = false
+    event_stop_requested = false
     wait_for_start_button_release()
 
     local start_epoch, err = epoch_from_iso_utc(START_UTC)
@@ -181,6 +205,7 @@ local function run_schedule()
         running = false
         start_button_can_stop = false
         poll_stop_logged = false
+        event_stop_requested = false
         return
     end
 
@@ -191,6 +216,7 @@ local function run_schedule()
         running = false
         start_button_can_stop = false
         poll_stop_logged = false
+        event_stop_requested = false
         return
     end
 
@@ -200,6 +226,7 @@ local function run_schedule()
         running = false
         start_button_can_stop = false
         poll_stop_logged = false
+        event_stop_requested = false
         return
     end
 
@@ -221,6 +248,7 @@ local function run_schedule()
     running = false
     start_button_can_stop = false
     poll_stop_logged = false
+    event_stop_requested = false
     log("Stopped after %d click(s).", click_number)
 end
 
@@ -234,25 +262,25 @@ function OnEvent(event, arg)
         running = false
         start_button_can_stop = false
         poll_stop_logged = false
+        event_stop_requested = false
+        ignore_start_until_ms = 0
         log("Profile activated. Script version %s. Edit START_UTC, then press mouse button %d to start.", SCRIPT_VERSION, START_BUTTON)
     elseif event == "PROFILE_DEACTIVATED" then
         running = false
         start_button_can_stop = false
         poll_stop_logged = false
+        event_stop_requested = false
     elseif event == "MOUSE_BUTTON_PRESSED" and arg == START_BUTTON then
+        local now_ms = GetRunningTime()
         if running then
-            running = false
-            start_button_can_stop = false
-            poll_stop_logged = false
-            log("Stop requested.")
+            request_stop("start/toggle button")
+        elseif now_ms < ignore_start_until_ms then
+            log("Ignoring start button during %.1f second stop cooldown.", (ignore_start_until_ms - now_ms) / 1000)
         else
             running = true
             run_schedule()
         end
     elseif event == "MOUSE_BUTTON_PRESSED" and arg == STOP_BUTTON then
-        running = false
-        start_button_can_stop = false
-        poll_stop_logged = false
-        log("Stop requested.")
+        request_stop("stop button")
     end
 end
