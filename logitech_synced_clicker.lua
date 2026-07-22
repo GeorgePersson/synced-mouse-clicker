@@ -25,7 +25,7 @@ local CLICK_BUTTON = 1                      -- 1=left, 2=middle, 3=right
 local CLICK_HOLD_MS = 25                    -- button down time per click
 local START_BUTTON = 4                      -- G305 rear/back side button: start
 local STOP_BUTTON = 5                       -- G305 front/forward side button: stop/cancel
-local CALIBRATION_TIMEOUT_MS = 1500         -- waits for next UTC second boundary
+local CALIBRATION_TIMEOUT_MS = 0            -- v4 reads UTC once; no boundary wait
 local STOP_COOLDOWN_MS = 2000              -- ignore accidental restart presses after stopping
 -- =========================
 
@@ -34,7 +34,7 @@ local start_button_can_stop = false
 local poll_stop_logged = false
 local event_stop_requested = false
 local ignore_start_until_ms = 0
-local SCRIPT_VERSION = "g305-stop-toggle-v3"
+local SCRIPT_VERSION = "g305-no-calibration-wait-v4"
 
 local function log(fmt, ...)
     OutputLogMessage("[synced-clicker] " .. string.format(fmt, ...) .. "\n")
@@ -143,27 +143,15 @@ local function request_stop(source)
 end
 
 local function calibrate_utc_boundary()
-    -- GetDate only gives whole seconds. This waits until the displayed UTC second
-    -- changes, then pairs that exact second with GetRunningTime() milliseconds.
-    local start_epoch, err = current_utc_epoch_second()
-    if not start_epoch then
+    -- v4 avoids the old second-boundary calibration loop because G HUB could get
+    -- stuck there on some machines/profiles. We read UTC once and pair it with
+    -- GetRunningTime(); that is a little less precise inside the current second,
+    -- but it is much more reliable.
+    local epoch, err = current_utc_epoch_second()
+    if not epoch then
         return nil, err
     end
-
-    local deadline = GetRunningTime() + CALIBRATION_TIMEOUT_MS
-    repeat
-        Sleep(5)
-        if stop_requested() then
-            return nil, "cancelled during calibration"
-        end
-        local epoch = current_utc_epoch_second()
-        if epoch and epoch ~= start_epoch then
-            return epoch, GetRunningTime()
-        end
-    until GetRunningTime() >= deadline
-
-    -- Fallback: still usable, just potentially less precise within the current second.
-    return start_epoch, GetRunningTime()
+    return epoch, GetRunningTime()
 end
 
 local function wait_until_runtime_ms(target_ms)
@@ -209,7 +197,7 @@ local function run_schedule()
         return
     end
 
-    log("Calibrating against Windows UTC clock...")
+    log("Reading Windows UTC clock...")
     local now_epoch, now_runtime_ms = calibrate_utc_boundary()
     if not now_epoch then
         log("ERROR: %s", now_runtime_ms)
